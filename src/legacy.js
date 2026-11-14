@@ -108,17 +108,21 @@
     // ===== TAB SWITCHER =====
     function switchTab(tabId) {
       document.getElementById('signTab').classList.add('hidden');
+      document.getElementById('drawTab').classList.add('hidden');
       document.getElementById('textTab').classList.add('hidden');
       document.getElementById('shapeTab').classList.add('hidden');
       document.getElementById('imageTab').classList.add('hidden');
       
       document.getElementById('btnSignTab').className = 'py-2 rounded-lg text-gray-300 hover:text-white transition';
+      document.getElementById('btnDrawTab').className = 'py-2 rounded-lg text-gray-300 hover:text-white transition';
       document.getElementById('btnTextTab').className = 'py-2 rounded-lg text-gray-300 hover:text-white transition';
       document.getElementById('btnShapeTab').className = 'py-2 rounded-lg text-gray-300 hover:text-white transition';
       document.getElementById('btnImageTab').className = 'py-2 rounded-lg text-gray-300 hover:text-white transition';
 
+      if (tabId !== 'drawTab' && pdfDrawingMode) setPdfDrawingMode(false);
       document.getElementById(tabId).classList.remove('hidden');
       if (tabId === 'signTab') document.getElementById('btnSignTab').className = 'py-2 rounded-lg bg-[#F5C527] text-[#17130A] transition';
+      if (tabId === 'drawTab') document.getElementById('btnDrawTab').className = 'py-2 rounded-lg bg-[#F5C527] text-[#17130A] transition';
       if (tabId === 'textTab') document.getElementById('btnTextTab').className = 'py-2 rounded-lg bg-[#F5C527] text-[#17130A] transition';
       if (tabId === 'shapeTab') document.getElementById('btnShapeTab').className = 'py-2 rounded-lg bg-[#F5C527] text-[#17130A] transition';
       if (tabId === 'imageTab') document.getElementById('btnImageTab').className = 'py-2 rounded-lg bg-[#F5C527] text-[#17130A] transition';
@@ -129,13 +133,82 @@
     let currentSelectedShape = 'rect';
     function selectShape(type) {
       currentSelectedShape = type;
-      if (type === 'rect') {
-        document.getElementById('shapeRectBtn').className = 'py-2 px-3 rounded-lg bg-[#F5C527] text-[#17130A] text-xs font-medium transition border border-yellow-700';
-        document.getElementById('shapeCircleBtn').className = 'py-2 px-3 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50';
-      } else {
-        document.getElementById('shapeCircleBtn').className = 'py-2 px-3 rounded-lg bg-[#F5C527] text-[#17130A] text-xs font-medium transition border border-yellow-700';
-        document.getElementById('shapeRectBtn').className = 'py-2 px-3 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50';
+      document.querySelectorAll('.shape-option').forEach(button => {
+        const selected = button.dataset.legacyArgument === type;
+        button.className = selected
+          ? 'shape-option py-2 px-2 rounded-lg bg-[#F5C527] text-[#17130A] text-xs font-medium transition border border-yellow-700'
+          : 'shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50';
+        button.setAttribute('aria-pressed', String(selected));
+      });
+    }
+
+    function getShapeSegments(type) {
+      if (type === 'line') return [[{ x: 0.08, y: 0.5 }, { x: 0.92, y: 0.5 }]];
+      if (type === 'arrow') {
+        return [
+          [{ x: 0.08, y: 0.5 }, { x: 0.92, y: 0.5 }],
+          [{ x: 0.64, y: 0.22 }, { x: 0.92, y: 0.5 }],
+          [{ x: 0.92, y: 0.5 }, { x: 0.64, y: 0.78 }],
+        ];
       }
+
+      let points;
+      if (type === 'rect') {
+        points = [
+          { x: 0.08, y: 0.08 }, { x: 0.92, y: 0.08 },
+          { x: 0.92, y: 0.92 }, { x: 0.08, y: 0.92 },
+        ];
+      } else if (type === 'diamond') {
+        points = [
+          { x: 0.5, y: 0.06 }, { x: 0.94, y: 0.5 },
+          { x: 0.5, y: 0.94 }, { x: 0.06, y: 0.5 },
+        ];
+      } else if (type === 'triangle') {
+        points = [
+          { x: 0.5, y: 0.06 }, { x: 0.94, y: 0.92 }, { x: 0.06, y: 0.92 },
+        ];
+      } else if (type === 'circle') {
+        points = Array.from({ length: 48 }, (_, index) => {
+          const angle = index * Math.PI * 2 / 48;
+          return { x: 0.5 + Math.cos(angle) * 0.44, y: 0.5 + Math.sin(angle) * 0.44 };
+        });
+      } else if (type === 'star') {
+        points = Array.from({ length: 10 }, (_, index) => {
+          const angle = -Math.PI / 2 + index * Math.PI / 5;
+          const radius = index % 2 === 0 ? 0.46 : 0.21;
+          return { x: 0.5 + Math.cos(angle) * radius, y: 0.5 + Math.sin(angle) * radius };
+        });
+      } else {
+        const sides = type === 'pentagon' ? 5 : 6;
+        points = Array.from({ length: sides }, (_, index) => {
+          const angle = -Math.PI / 2 + index * Math.PI * 2 / sides;
+          return { x: 0.5 + Math.cos(angle) * 0.44, y: 0.5 + Math.sin(angle) * 0.44 };
+        });
+      }
+
+      return points.map((point, index) => [point, points[(index + 1) % points.length]]);
+    }
+
+    function drawStrokeOnLayer(context, stroke, width, height, scale) {
+      if (!stroke.points.length) return;
+      context.save();
+      context.strokeStyle = stroke.color;
+      context.fillStyle = stroke.color;
+      context.lineWidth = stroke.lineWidth * scale;
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      const firstPoint = stroke.points[0];
+      if (stroke.points.length === 1) {
+        context.beginPath();
+        context.arc(firstPoint.x * width, firstPoint.y * height, context.lineWidth / 2, 0, Math.PI * 2);
+        context.fill();
+      } else {
+        context.beginPath();
+        context.moveTo(firstPoint.x * width, firstPoint.y * height);
+        stroke.points.slice(1).forEach(point => context.lineTo(point.x * width, point.y * height));
+        context.stroke();
+      }
+      context.restore();
     }
 
     // ===== MODALS =====
@@ -564,17 +637,33 @@
     // Shape controls
     const addShapeBtn = document.getElementById('addShapeBtn');
     const shapeBorderColor = document.getElementById('shapeBorderColor');
+    const shapeLineWidth = document.getElementById('shapeLineWidth');
+    const shapeLineWidthValue = document.getElementById('shapeLineWidthValue');
+    const drawColorPicker = document.getElementById('drawColorPicker');
+    const drawLineWidth = document.getElementById('drawLineWidth');
+    const drawLineWidthValue = document.getElementById('drawLineWidthValue');
+    const togglePdfDrawingBtn = document.getElementById('togglePdfDrawingBtn');
 
     // Image controls
     const selectImageBtn = document.getElementById('selectImageBtn');
     const imageUploadInput = document.getElementById('imageUploadInput');
 
     const saveChangesBtn = document.getElementById('saveChangesBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+    const annotationHistoryToolbar = document.getElementById('annotationHistoryToolbar');
 
     let originalPdfArrayBuffer = null;
     let pdfDoc = null;
     let activePageContainer = null;
     let lastPdfViewportWidth = 0;
+    let pdfDrawingMode = false;
+    let activePdfStroke = null;
+    const drawingStrokes = new Map();
+    let editorHistory = [];
+    let editorHistoryIndex = -1;
+    let historyCaptureTimeout = null;
+    let historyRestoreInProgress = false;
     
     let isDrawing = false;
     let lastX = 0, lastY = 0;
@@ -582,6 +671,29 @@
     let currentLineWidth = 2.5;
 
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    function setPdfDrawingMode(enabled) {
+      pdfDrawingMode = enabled;
+      pdfViewer.classList.toggle('drawing-mode', enabled);
+      togglePdfDrawingBtn.setAttribute('aria-pressed', String(enabled));
+      togglePdfDrawingBtn.textContent = enabled ? 'Stop Drawing' : 'Start Drawing';
+      togglePdfDrawingBtn.className = enabled
+        ? 'w-full bg-[#F5C527] border border-yellow-700 text-[#17130A] text-xs font-semibold py-2.5 rounded-lg transition'
+        : 'w-full bg-yellow-950/50 border border-yellow-800/40 hover:bg-yellow-900/50 text-white text-xs font-semibold py-2.5 rounded-lg transition';
+    }
+
+    togglePdfDrawingBtn.addEventListener('click', () => {
+      if (!pdfDoc) return alert('Please load a PDF first.');
+      setPdfDrawingMode(!pdfDrawingMode);
+    });
+
+    shapeLineWidth.addEventListener('input', () => {
+      shapeLineWidthValue.textContent = shapeLineWidth.value;
+    });
+
+    drawLineWidth.addEventListener('input', () => {
+      drawLineWidthValue.textContent = drawLineWidth.value;
+    });
 
     selectPdfBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => {
@@ -593,6 +705,11 @@
 
     async function loadPDF(file) {
       try {
+        clearEditorHistory();
+        annotationHistoryToolbar.classList.remove('is-visible');
+        drawingStrokes.clear();
+        activePdfStroke = null;
+        setPdfDrawingMode(false);
         uploadPlaceholder.classList.add('hidden');
         pdfViewer.classList.remove('hidden');
         
@@ -612,6 +729,8 @@
         pageCountBadge.textContent = pdfDoc.numPages;
         
         await renderPDFViewer();
+        resetEditorHistory();
+        annotationHistoryToolbar.classList.add('is-visible');
       } catch (error) {
         console.error(error);
         alert('Error loading PDF.');
@@ -681,6 +800,68 @@
           viewport,
           transform: outputScale === 1 ? null : [outputScale, 0, 0, outputScale, 0, 0],
         }).promise;
+
+        const drawingLayer = document.createElement('canvas');
+        drawingLayer.className = 'pdf-drawing-layer';
+        drawingLayer.width = Math.floor(viewport.width * outputScale);
+        drawingLayer.height = Math.floor(viewport.height * outputScale);
+        drawingLayer.style.width = `${viewport.width}px`;
+        drawingLayer.style.height = `${viewport.height}px`;
+        const drawingContext = drawingLayer.getContext('2d');
+        if (!drawingContext) throw new Error('Your browser could not create a PDF drawing layer.');
+        drawingContext.setTransform(outputScale, 0, 0, outputScale, 0, 0);
+        (drawingStrokes.get(i) || []).forEach(stroke => {
+          drawStrokeOnLayer(drawingContext, stroke, viewport.width, viewport.height, scale);
+        });
+        drawingLayer.addEventListener('pointerdown', event => {
+          if (!pdfDrawingMode || event.button !== 0) return;
+          event.preventDefault();
+          const layerRect = drawingLayer.getBoundingClientRect();
+          const point = {
+            x: Math.max(0, Math.min(1, (event.clientX - layerRect.left) / layerRect.width)),
+            y: Math.max(0, Math.min(1, (event.clientY - layerRect.top) / layerRect.height)),
+          };
+          const stroke = {
+            color: drawColorPicker.value,
+            lineWidth: Number(drawLineWidth.value) / scale,
+            points: [point],
+          };
+          const pageStrokes = drawingStrokes.get(i) || [];
+          pageStrokes.push(stroke);
+          drawingStrokes.set(i, pageStrokes);
+          activePdfStroke = { canvas: drawingLayer, stroke };
+          drawingLayer.setPointerCapture(event.pointerId);
+          drawStrokeOnLayer(drawingContext, stroke, viewport.width, viewport.height, scale);
+        });
+        drawingLayer.addEventListener('pointermove', event => {
+          if (!pdfDrawingMode || !activePdfStroke || activePdfStroke.canvas !== drawingLayer) return;
+          event.preventDefault();
+          const layerRect = drawingLayer.getBoundingClientRect();
+          const point = {
+            x: Math.max(0, Math.min(1, (event.clientX - layerRect.left) / layerRect.width)),
+            y: Math.max(0, Math.min(1, (event.clientY - layerRect.top) / layerRect.height)),
+          };
+          const points = activePdfStroke.stroke.points;
+          const previousPoint = points[points.length - 1];
+          points.push(point);
+          drawingContext.beginPath();
+          drawingContext.moveTo(previousPoint.x * viewport.width, previousPoint.y * viewport.height);
+          drawingContext.lineTo(point.x * viewport.width, point.y * viewport.height);
+          drawingContext.strokeStyle = activePdfStroke.stroke.color;
+          drawingContext.lineWidth = activePdfStroke.stroke.lineWidth * scale;
+          drawingContext.lineCap = 'round';
+          drawingContext.lineJoin = 'round';
+          drawingContext.stroke();
+        });
+        const finishPdfStroke = () => {
+          if (activePdfStroke && activePdfStroke.canvas === drawingLayer) {
+            activePdfStroke = null;
+            recordEditorHistory();
+          }
+        };
+        drawingLayer.addEventListener('pointerup', finishPdfStroke);
+        drawingLayer.addEventListener('pointercancel', finishPdfStroke);
+        pageContainer.appendChild(drawingLayer);
 
         pageContainer.addEventListener('pointerdown', () => {
            document.querySelectorAll('.pdf-page-container').forEach(el => el.classList.remove('active-page'));
@@ -799,11 +980,19 @@
         pdfDocLib.removePage(pageNum - 1);
         const pdfBytes = await pdfDocLib.save();
         originalPdfArrayBuffer = pdfBytes.buffer;
+        const remainingDrawings = new Map();
+        drawingStrokes.forEach((strokes, storedPageNum) => {
+          if (storedPageNum < pageNum) remainingDrawings.set(storedPageNum, strokes);
+          if (storedPageNum > pageNum) remainingDrawings.set(storedPageNum - 1, strokes);
+        });
+        drawingStrokes.clear();
+        remainingDrawings.forEach((strokes, storedPageNum) => drawingStrokes.set(storedPageNum, strokes));
         
         const loadingArrayBuffer = originalPdfArrayBuffer.slice(0);
         pdfDoc = await pdfjsLib.getDocument({ data: loadingArrayBuffer }).promise;
         pageCountBadge.textContent = pdfDoc.numPages;
         await renderPDFViewer();
+        resetEditorHistory();
       } catch (err) {
         console.error(err);
         alert('Failed to delete page.');
@@ -817,10 +1006,21 @@
         pdfDocLib.insertPage(toIndex - 1, pdfDocLib.removePage(fromIndex - 1));
         const pdfBytes = await pdfDocLib.save();
         originalPdfArrayBuffer = pdfBytes.buffer;
+        const reorderedDrawings = new Map();
+        drawingStrokes.forEach((strokes, storedPageNum) => {
+          let nextPageNum = storedPageNum;
+          if (storedPageNum === fromIndex) nextPageNum = toIndex;
+          else if (fromIndex < toIndex && storedPageNum > fromIndex && storedPageNum <= toIndex) nextPageNum--;
+          else if (fromIndex > toIndex && storedPageNum >= toIndex && storedPageNum < fromIndex) nextPageNum++;
+          reorderedDrawings.set(nextPageNum, strokes);
+        });
+        drawingStrokes.clear();
+        reorderedDrawings.forEach((strokes, storedPageNum) => drawingStrokes.set(storedPageNum, strokes));
 
         const loadingArrayBuffer = originalPdfArrayBuffer.slice(0);
         pdfDoc = await pdfjsLib.getDocument({ data: loadingArrayBuffer }).promise;
         await renderPDFViewer();
+        resetEditorHistory();
       } catch (err) {
         console.error(err);
         alert('Failed to re-order page.');
@@ -828,6 +1028,11 @@
     }
 
     resetBtn.addEventListener('click', () => {
+      clearEditorHistory();
+      annotationHistoryToolbar.classList.remove('is-visible');
+      setPdfDrawingMode(false);
+      drawingStrokes.clear();
+      activePdfStroke = null;
       pdfDoc = null;
       originalPdfArrayBuffer = null;
       pdfViewer.innerHTML = '';
@@ -942,7 +1147,14 @@
       const deleteBtn = overlay.querySelector('.delete-btn');
       const dragHandle = overlay.querySelector('.annotation-drag-handle');
 
-      deleteBtn.addEventListener('click', () => overlay.remove());
+      deleteBtn.addEventListener('click', () => {
+        overlay.remove();
+        recordEditorHistory();
+      });
+
+      overlay.querySelectorAll('input, textarea').forEach(field => {
+        field.addEventListener('input', scheduleEditorHistory);
+      });
 
       overlay.addEventListener('pointerdown', (e) => {
         if (e.target.classList.contains('resize-handle') || e.target.classList.contains('delete-btn') || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -956,6 +1168,8 @@
           dragHandle.setPointerCapture(e.pointerId);
         }
         const viewerRect = pdfViewer.getBoundingClientRect();
+        const startLeft = overlay.offsetLeft;
+        const startTop = overlay.offsetTop;
         const dragStartX = (e.clientX - viewerRect.left) - overlay.offsetLeft;
         const dragStartY = (e.clientY - viewerRect.top) - overlay.offsetTop;
 
@@ -974,6 +1188,9 @@
           window.removeEventListener('pointermove', onPointerMove);
           window.removeEventListener('pointerup', onPointerUp);
           window.removeEventListener('pointercancel', onPointerUp);
+          if (overlay.offsetLeft !== startLeft || overlay.offsetTop !== startTop) {
+            recordEditorHistory();
+          }
         }
 
         window.addEventListener('pointermove', onPointerMove);
@@ -994,12 +1211,12 @@
           const startY = e.clientY;
           const startWidth = overlay.offsetWidth;
           const startHeight = overlay.offsetHeight;
+          const startFontSize = overlay.classList.contains('is-text')
+            ? parseFloat(overlay.querySelector('.annotation-text').style.fontSize) || 16
+            : 0;
           const textInput = overlay.classList.contains('is-text')
             ? overlay.querySelector('.annotation-text')
             : null;
-          const startFontSize = textInput
-            ? parseFloat(textInput.style.fontSize) || 16
-            : 0;
 
           function onResizeMove(resizeEvent) {
             const dx = resizeEvent.clientX - startX;
@@ -1018,6 +1235,9 @@
             window.removeEventListener('pointermove', onResizeMove);
             window.removeEventListener('pointerup', onResizeUp);
             window.removeEventListener('pointercancel', onResizeUp);
+            if (overlay.offsetWidth !== startWidth || overlay.offsetHeight !== startHeight) {
+              recordEditorHistory();
+            }
           }
 
           window.addEventListener('pointermove', onResizeMove);
@@ -1026,6 +1246,186 @@
         });
       }
     }
+
+    function cloneOverlay(overlay) {
+      const clone = overlay.cloneNode(true);
+      const originalFields = overlay.querySelectorAll('input, textarea');
+      const clonedFields = clone.querySelectorAll('input, textarea');
+      originalFields.forEach((field, index) => {
+        clonedFields[index].value = field.value;
+      });
+      return clone;
+    }
+
+    function captureEditorState() {
+      const pages = [...pdfViewer.querySelectorAll('.pdf-page-container')];
+      const overlays = [...pdfViewer.querySelectorAll('.annotation-overlay')].map(overlay => {
+        const overlayRect = overlay.getBoundingClientRect();
+        const centerX = overlayRect.left + overlayRect.width / 2;
+        const centerY = overlayRect.top + overlayRect.height / 2;
+        const page = pages.find(container => {
+          const pageRect = container.getBoundingClientRect();
+          return centerX >= pageRect.left && centerX <= pageRect.right &&
+            centerY >= pageRect.top && centerY <= pageRect.bottom;
+        }) || pages[0];
+        if (!page) return null;
+
+        const pageRect = page.getBoundingClientRect();
+        const scale = parseFloat(page.dataset.scale) || 1.5;
+        return {
+          element: cloneOverlay(overlay),
+          pageNum: Number(page.dataset.pageNum),
+          x: (overlayRect.left - pageRect.left) / scale,
+          y: (overlayRect.top - pageRect.top) / scale,
+          width: overlayRect.width / scale,
+          height: overlayRect.height / scale,
+          textHeight: overlay.style.height,
+        };
+      }).filter(Boolean);
+
+      const drawings = [...drawingStrokes].map(([pageNum, strokes]) => [
+        pageNum,
+        strokes.map(stroke => ({
+          color: stroke.color,
+          lineWidth: stroke.lineWidth,
+          points: stroke.points.map(point => ({ x: point.x, y: point.y })),
+        })),
+      ]);
+
+      return {
+        overlays,
+        drawings,
+        activePageNum: activePageContainer ? Number(activePageContainer.dataset.pageNum) : 1,
+      };
+    }
+
+    function updateHistoryButtons() {
+      undoBtn.disabled = editorHistoryIndex <= 0;
+      redoBtn.disabled = editorHistoryIndex < 0 || editorHistoryIndex >= editorHistory.length - 1;
+    }
+
+    function clearEditorHistory() {
+      if (historyCaptureTimeout !== null) clearTimeout(historyCaptureTimeout);
+      historyCaptureTimeout = null;
+      editorHistory = [];
+      editorHistoryIndex = -1;
+      updateHistoryButtons();
+    }
+
+    function resetEditorHistory() {
+      clearEditorHistory();
+      if (!pdfDoc) return;
+      editorHistory.push(captureEditorState());
+      editorHistoryIndex = 0;
+      updateHistoryButtons();
+    }
+
+    function recordEditorHistory() {
+      if (!pdfDoc || historyRestoreInProgress) return;
+      if (historyCaptureTimeout !== null) clearTimeout(historyCaptureTimeout);
+      historyCaptureTimeout = null;
+      editorHistory = editorHistory.slice(0, editorHistoryIndex + 1);
+      editorHistory.push(captureEditorState());
+      if (editorHistory.length > 50) editorHistory.shift();
+      editorHistoryIndex = editorHistory.length - 1;
+      updateHistoryButtons();
+    }
+
+    function scheduleEditorHistory() {
+      if (historyCaptureTimeout !== null) clearTimeout(historyCaptureTimeout);
+      historyCaptureTimeout = setTimeout(recordEditorHistory, 300);
+    }
+
+    async function restoreEditorState(state) {
+      historyRestoreInProgress = true;
+      try {
+        activePdfStroke = null;
+        pdfViewer.querySelectorAll('.annotation-overlay').forEach(overlay => overlay.remove());
+        drawingStrokes.clear();
+        state.drawings.forEach(([pageNum, strokes]) => {
+          drawingStrokes.set(pageNum, strokes.map(stroke => ({
+            color: stroke.color,
+            lineWidth: stroke.lineWidth,
+            points: stroke.points.map(point => ({ x: point.x, y: point.y })),
+          })));
+        });
+
+        state.overlays.forEach(annotation => {
+          const page = pdfViewer.querySelector(
+            `.pdf-page-container[data-page-num="${annotation.pageNum}"]`
+          );
+          if (!page) return;
+          const scale = parseFloat(page.dataset.scale) || 1.5;
+          const overlay = cloneOverlay(annotation.element);
+          overlay.style.left = `${page.offsetLeft + annotation.x * scale}px`;
+          overlay.style.top = `${page.offsetTop + annotation.y * scale}px`;
+          overlay.style.width = `${annotation.width * scale}px`;
+          overlay.style.height = annotation.textHeight === 'auto'
+            ? 'auto'
+            : `${annotation.height * scale}px`;
+          pdfViewer.appendChild(overlay);
+          attachDragAndResize(overlay);
+        });
+
+        activePageContainer = pdfViewer.querySelector(
+          `.pdf-page-container[data-page-num="${state.activePageNum}"]`
+        ) || pdfViewer.querySelector('.pdf-page-container');
+        await renderPDFViewer(true);
+      } finally {
+        historyRestoreInProgress = false;
+      }
+    }
+
+    async function undoEditorChange() {
+      if (historyCaptureTimeout !== null) recordEditorHistory();
+      if (editorHistoryIndex <= 0) return;
+      const nextIndex = editorHistoryIndex - 1;
+      await restoreEditorState(editorHistory[nextIndex]);
+      editorHistoryIndex = nextIndex;
+      updateHistoryButtons();
+    }
+
+    async function redoEditorChange() {
+      if (historyCaptureTimeout !== null) recordEditorHistory();
+      if (editorHistoryIndex >= editorHistory.length - 1) return;
+      const nextIndex = editorHistoryIndex + 1;
+      await restoreEditorState(editorHistory[nextIndex]);
+      editorHistoryIndex = nextIndex;
+      updateHistoryButtons();
+    }
+
+    undoBtn.addEventListener('click', () => {
+      undoEditorChange().catch(error => {
+        console.error('Unable to undo the PDF edit:', error);
+        alert('Unable to undo the last PDF edit.');
+      });
+    });
+    redoBtn.addEventListener('click', () => {
+      redoEditorChange().catch(error => {
+        console.error('Unable to redo the PDF edit:', error);
+        alert('Unable to redo the PDF edit.');
+      });
+    });
+    document.addEventListener('keydown', event => {
+      if (!pdfDoc || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'z') {
+        event.preventDefault();
+        (event.shiftKey ? redoEditorChange() : undoEditorChange()).catch(error => {
+          console.error('Unable to apply the PDF edit history:', error);
+          alert('Unable to apply the PDF edit history.');
+        });
+      } else if (key === 'y') {
+        event.preventDefault();
+        redoEditorChange().catch(error => {
+          console.error('Unable to redo the PDF edit:', error);
+          alert('Unable to redo the PDF edit.');
+        });
+      }
+    });
 
     // ===== 1. PLACE SIGNATURE =====
     useSignatureBtn.addEventListener('click', () => {
@@ -1056,6 +1456,7 @@
 
       pdfViewer.appendChild(overlay);
       attachDragAndResize(overlay);
+      recordEditorHistory();
       closeMobilePanel();
     });
 
@@ -1110,6 +1511,7 @@
 
       pdfViewer.appendChild(overlay);
       attachDragAndResize(overlay);
+      recordEditorHistory();
       closeMobilePanel();
     });
 
@@ -1122,9 +1524,13 @@
       overlay.className = 'annotation-overlay';
       overlay.dataset.type = 'shape';
       overlay.dataset.shapeType = currentSelectedShape;
+      overlay.dataset.shapeColor = borderColor;
+      overlay.dataset.shapeStrokeWidth = shapeLineWidth.value;
       overlay.style.width = '120px';
       overlay.style.height = '80px';
-      if (currentSelectedShape === 'circle') overlay.style.borderRadius = '50%';
+      overlay.style.border = '0';
+      overlay.style.padding = '0';
+      overlay.style.background = 'transparent';
 
       const targetPage = activePageContainer || pdfViewer.querySelector('.pdf-page-container');
       if (targetPage) {
@@ -1132,17 +1538,32 @@
         overlay.style.top = (targetPage.offsetTop + 200) + 'px';
       }
 
-      overlay.style.border = `3px solid ${borderColor}`;
-      overlay.style.background = 'transparent';
-
-      overlay.innerHTML = `
-        <div class="delete-btn">×</div>
-        <div style="width:100%; height:100%;"></div>
-        <div class="resize-handle"></div>
-      `;
+      const svgNamespace = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNamespace, 'svg');
+      svg.setAttribute('viewBox', '0 0 120 80');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', '100%');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.pointerEvents = 'none';
+      const path = document.createElementNS(svgNamespace, 'path');
+      const segments = getShapeSegments(currentSelectedShape);
+      path.setAttribute('d', segments.map(([start, end]) =>
+        `M ${start.x * 120} ${start.y * 80} L ${end.x * 120} ${end.y * 80}`
+      ).join(' '));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', borderColor);
+      path.setAttribute('stroke-width', shapeLineWidth.value);
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.appendChild(path);
+      overlay.appendChild(svg);
+      overlay.insertAdjacentHTML('beforeend', '<div class="delete-btn">×</div><div class="resize-handle"></div>');
 
       pdfViewer.appendChild(overlay);
       attachDragAndResize(overlay);
+      recordEditorHistory();
       closeMobilePanel();
     });
 
@@ -1174,6 +1595,7 @@
 
         pdfViewer.appendChild(overlay);
         attachDragAndResize(overlay);
+        recordEditorHistory();
         imageUploadInput.value = '';
         closeMobilePanel();
       };
@@ -1272,16 +1694,89 @@
             });
           } 
           else if (annType === 'shape') {
-            pdfPage.drawRectangle({
-              x: xPdf,
-              y: yPdf,
-              width: widthPdf,
-              height: heightPdf,
-              borderColor: rgb(0.8, 0.05, 0.35),
-              borderWidth: 2,
-            });
+            const shapeType = overlay.dataset.shapeType;
+            const colorHex = (overlay.dataset.shapeColor || '#F5C527').replace('#', '');
+            const shapeColor = rgb(
+              parseInt(colorHex.slice(0, 2), 16) / 255,
+              parseInt(colorHex.slice(2, 4), 16) / 255,
+              parseInt(colorHex.slice(4, 6), 16) / 255
+            );
+            const borderWidth = (parseFloat(overlay.dataset.shapeStrokeWidth) || 3) / scale;
+
+            if (shapeType === 'rect') {
+              pdfPage.drawRectangle({
+                x: xPdf + widthPdf * 0.08,
+                y: yPdf + heightPdf * 0.08,
+                width: widthPdf * 0.84,
+                height: heightPdf * 0.84,
+                borderColor: shapeColor,
+                borderWidth,
+              });
+            } else if (shapeType === 'circle') {
+              pdfPage.drawEllipse({
+                x: xPdf + widthPdf * 0.06,
+                y: yPdf + heightPdf * 0.06,
+                width: widthPdf * 0.88,
+                height: heightPdf * 0.88,
+                borderColor: shapeColor,
+                borderWidth,
+              });
+            } else {
+              getShapeSegments(shapeType).forEach(([start, end]) => {
+                pdfPage.drawLine({
+                  start: {
+                    x: xPdf + start.x * widthPdf,
+                    y: pdfHeight - ((relativeY + start.y * rect.height) / scale),
+                  },
+                  end: {
+                    x: xPdf + end.x * widthPdf,
+                    y: pdfHeight - ((relativeY + end.y * rect.height) / scale),
+                  },
+                  thickness: borderWidth,
+                  color: shapeColor,
+                });
+              });
+            }
           }
         }
+
+        drawingStrokes.forEach((strokes, pageNum) => {
+          const pdfPage = pdfDocLib.getPage(pageNum - 1);
+          const { width: pageWidth, height: pageHeight } = pdfPage.getSize();
+          strokes.forEach(stroke => {
+            const strokeHex = stroke.color.replace('#', '');
+            const strokeColor = rgb(
+              parseInt(strokeHex.slice(0, 2), 16) / 255,
+              parseInt(strokeHex.slice(2, 4), 16) / 255,
+              parseInt(strokeHex.slice(4, 6), 16) / 255
+            );
+            if (stroke.points.length === 1) {
+              const point = stroke.points[0];
+              pdfPage.drawCircle({
+                x: point.x * pageWidth,
+                y: (1 - point.y) * pageHeight,
+                size: stroke.lineWidth / 2,
+                color: strokeColor,
+              });
+              return;
+            }
+            stroke.points.slice(1).forEach((point, index) => {
+              const previousPoint = stroke.points[index];
+              pdfPage.drawLine({
+                start: {
+                  x: previousPoint.x * pageWidth,
+                  y: (1 - previousPoint.y) * pageHeight,
+                },
+                end: {
+                  x: point.x * pageWidth,
+                  y: (1 - point.y) * pageHeight,
+                },
+                thickness: stroke.lineWidth,
+                color: strokeColor,
+              });
+            });
+          });
+        });
 
         const pdfBytes = await pdfDocLib.save();
         const blob = new Blob([pdfBytes], { type: 'application/pdf' });

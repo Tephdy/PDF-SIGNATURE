@@ -234,6 +234,19 @@
           </div>
         </div>
 
+        <div id="annotationHistoryToolbar" class="annotation-history-toolbar" aria-label="PDF edit history">
+          <div class="flex items-center gap-2 rounded-xl border border-yellow-900/50 bg-[#17160F]/95 p-2 shadow-lg backdrop-blur">
+            <button id="undoBtn" type="button" disabled aria-label="Undo" title="Undo (Ctrl+Z)" class="history-toolbar-button">
+              <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h11a6 6 0 016 6v1M3 10l6 6m-6-6l6-6"></path></svg>
+              <span>Undo</span>
+            </button>
+            <button id="redoBtn" type="button" disabled aria-label="Redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" class="history-toolbar-button">
+              <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10H10a6 6 0 00-6 6v1m17-7l-6 6m6-6l-6-6"></path></svg>
+              <span>Redo</span>
+            </button>
+          </div>
+        </div>
+
         <!-- PDF Rendering Area -->
         <div id="pdfViewer" class="hidden w-full py-8 px-4 flex flex-col items-center relative z-0">
           <!-- Pages injected here -->
@@ -253,8 +266,9 @@
         <div class="flex-1 overflow-y-auto p-4 space-y-6">
           
           <!-- Tool Switcher Tabs -->
-          <div class="grid grid-cols-4 gap-1 bg-yellow-950/40 p-1 rounded-xl border border-yellow-900/40 text-[11px] font-semibold">
+          <div class="grid grid-cols-5 gap-1 bg-yellow-950/40 p-1 rounded-xl border border-yellow-900/40 text-[11px] font-semibold">
             <button onclick="switchTab('signTab')" id="btnSignTab" class="py-2 rounded-lg bg-[#F5C527] text-[#17130A] transition">Sign</button>
+            <button onclick="switchTab('drawTab')" id="btnDrawTab" class="py-2 rounded-lg text-gray-300 hover:text-white transition">Draw</button>
             <button onclick="switchTab('textTab')" id="btnTextTab" class="py-2 rounded-lg text-gray-300 hover:text-white transition">Text</button>
             <button onclick="switchTab('shapeTab')" id="btnShapeTab" class="py-2 rounded-lg text-gray-300 hover:text-white transition">Shapes</button>
             <button onclick="switchTab('imageTab')" id="btnImageTab" class="py-2 rounded-lg text-gray-300 hover:text-white transition">Image</button>
@@ -290,7 +304,29 @@
             </div>
           </div>
 
-          <!-- TAB 2: TEXT ANNOTATION TOOL -->
+          <!-- TAB 2: DIRECT DRAWING TOOL -->
+          <div id="drawTab" class="space-y-4 hidden">
+            <div class="border border-yellow-900/40 rounded-xl p-4 bg-[#0D0D0B]/60 flex flex-col space-y-4">
+              <h3 class="font-semibold text-gray-200 text-xs uppercase tracking-wide">Draw on PDF</h3>
+              <div>
+                <label class="text-xs font-medium text-gray-300 block mb-1" for="drawColorPicker">Ink Color</label>
+                <input type="color" id="drawColorPicker" value="#000000" class="w-full h-9 bg-transparent cursor-pointer rounded-lg border border-yellow-900/50 p-1" />
+              </div>
+              <div>
+                <label for="drawLineWidth" class="text-xs font-medium text-gray-300 flex justify-between mb-1">
+                  <span>Line Thickness</span>
+                  <span id="drawLineWidthValue" class="font-bold text-[#F5C527]">3</span>
+                </label>
+                <input type="range" id="drawLineWidth" min="1" max="10" step="1" value="3" class="w-full h-2 bg-yellow-950 rounded-lg appearance-none cursor-pointer accent-[#F5C527]" />
+              </div>
+              <button id="togglePdfDrawingBtn" type="button" aria-pressed="false" class="w-full bg-yellow-950/50 border border-yellow-800/40 hover:bg-yellow-900/50 text-white text-xs font-semibold py-2.5 rounded-lg transition">
+                Start Drawing
+              </button>
+              <p class="text-xs text-gray-400">Start drawing, then drag directly on a PDF page. Stop to edit and move items.</p>
+            </div>
+          </div>
+
+          <!-- TAB 3: TEXT ANNOTATION TOOL -->
           <div id="textTab" class="space-y-4 hidden">
             <div class="border border-yellow-900/40 rounded-xl p-4 bg-[#0D0D0B]/60 flex flex-col space-y-4">
               <h3 class="font-semibold text-gray-200 flex items-center text-xs uppercase tracking-wide">
@@ -334,7 +370,7 @@
             </div>
           </div>
 
-          <!-- TAB 3: SHAPES TOOL -->
+          <!-- TAB 4: SHAPES TOOL -->
           <div id="shapeTab" class="space-y-4 hidden">
             <div class="border border-yellow-900/40 rounded-xl p-4 bg-[#0D0D0B]/60 flex flex-col space-y-4">
               <h3 class="font-semibold text-gray-200 flex items-center text-xs uppercase tracking-wide">
@@ -343,14 +379,28 @@
               </h3>
               <div>
                 <label class="text-xs font-medium text-gray-300 block mb-1">Shape Type</label>
-                <div class="grid grid-cols-2 gap-2">
-                  <button onclick="selectShape('rect')" id="shapeRectBtn" class="py-2 px-3 rounded-lg bg-[#F5C527] text-[#17130A] text-xs font-medium transition border border-yellow-700">Rectangle</button>
-                  <button onclick="selectShape('circle')" id="shapeCircleBtn" class="py-2 px-3 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50">Circle / Stamp</button>
+                <div class="grid grid-cols-3 gap-2">
+                  <button onclick="selectShape('rect')" class="shape-option py-2 px-2 rounded-lg bg-[#F5C527] text-[#17130A] text-xs font-medium transition border border-yellow-700" aria-pressed="true">Rectangle</button>
+                  <button onclick="selectShape('circle')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Circle</button>
+                  <button onclick="selectShape('triangle')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Triangle</button>
+                  <button onclick="selectShape('diamond')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Diamond</button>
+                  <button onclick="selectShape('pentagon')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Pentagon</button>
+                  <button onclick="selectShape('hexagon')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Hexagon</button>
+                  <button onclick="selectShape('star')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Star</button>
+                  <button onclick="selectShape('line')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Line</button>
+                  <button onclick="selectShape('arrow')" class="shape-option py-2 px-2 rounded-lg bg-yellow-950/40 text-gray-300 text-xs font-medium transition border border-yellow-900/50" aria-pressed="false">Arrow</button>
                 </div>
               </div>
               <div>
                 <label class="text-xs font-medium text-gray-300 block mb-1">Border / Outline Color</label>
                 <input type="color" id="shapeBorderColor" value="#F5C527" class="w-full h-9 bg-transparent cursor-pointer rounded-lg border border-yellow-900/50 p-1" />
+              </div>
+              <div>
+                <label for="shapeLineWidth" class="text-xs font-medium text-gray-300 flex justify-between mb-1">
+                  <span>Line Thickness</span>
+                  <span id="shapeLineWidthValue" class="font-bold text-[#F5C527]">3</span>
+                </label>
+                <input type="range" id="shapeLineWidth" min="1" max="10" step="1" value="3" class="w-full h-2 bg-yellow-950 rounded-lg appearance-none cursor-pointer accent-[#F5C527]" />
               </div>
               <button id="addShapeBtn" class="w-full bg-gradient-to-r from-[#F5C527] to-amber-400 hover:from-yellow-300 hover:to-amber-300 text-[#17130A] text-xs font-semibold py-2.5 rounded-lg shadow transition">
                 Place Shape on Page
@@ -358,7 +408,7 @@
             </div>
           </div>
 
-          <!-- TAB 4: IMAGE INSERTION TOOL -->
+          <!-- TAB 5: IMAGE INSERTION TOOL -->
           <div id="imageTab" class="space-y-4 hidden">
             <div class="border border-yellow-900/40 rounded-xl p-4 bg-[#0D0D0B]/60 flex flex-col space-y-4">
               <h3 class="font-semibold text-gray-200 flex items-center text-xs uppercase tracking-wide">

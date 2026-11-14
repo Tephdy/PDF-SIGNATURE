@@ -18,6 +18,69 @@
 
 .pdf-page-container canvas { display: block; }
 
+.annotation-history-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: none;
+  width: 100%;
+  justify-content: center;
+  padding: 0.75rem 1rem 0.25rem;
+  pointer-events: none;
+}
+
+.annotation-history-toolbar.is-visible {
+  display: flex;
+}
+
+.annotation-history-toolbar > div {
+  pointer-events: auto;
+}
+
+.history-toolbar-button {
+  display: inline-flex;
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid rgba(245, 197, 39, 0.35);
+  border-radius: 0.65rem;
+  background: rgba(245, 197, 39, 0.12);
+  padding: 0.5rem 0.75rem;
+  color: #FEF3C7;
+  font-size: 0.8rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.history-toolbar-button:hover:not(:disabled) {
+  background: rgba(245, 197, 39, 0.24);
+}
+
+.history-toolbar-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.pdf-page-container .pdf-drawing-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+#pdfViewer.drawing-mode .pdf-drawing-layer {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#pdfViewer.drawing-mode .annotation-overlay {
+  pointer-events: none;
+}
+
 .pdf-page-container.active-page {
   box-shadow: 0 0 0 3px #F5C527, 0 10px 30px rgba(0, 0, 0, 0.4);
 }
