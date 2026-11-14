@@ -1,5 +1,44 @@
 @import "tailwindcss";
 
+/* Static dotted paper texture replaces the animated particle canvas. */
+.paper-texture-background,
+#mainWorkspace::before {
+  background-color: #f8f7f3;
+  background-image:
+    radial-gradient(circle, rgba(38, 38, 38, 0.68) 0.75px, transparent 0.95px),
+    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.9), transparent 52%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paper)' opacity='.13'/%3E%3C/svg%3E");
+  background-repeat: repeat, no-repeat, repeat;
+  background-size: 24px 24px, auto, 192px 192px;
+}
+
+.paper-texture-background,
+#mainWorkspace::before {
+  filter: blur(1px);
+}
+
+.paper-texture-background {
+  position: absolute;
+  z-index: 0;
+  inset: -2px;
+  transform: scale(1.005);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#mainWorkspace {
+  isolation: isolate;
+  background: transparent;
+}
+
+#mainWorkspace::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -2px;
+  pointer-events: none;
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); }
@@ -212,6 +251,92 @@
   border: 1px solid rgba(245, 197, 39, 0.25);
 }
 
+#landingView {
+  color: #242424;
+}
+
+#landingView > header {
+  border-color: rgba(68, 64, 52, 0.18);
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+#landingView > header > div:first-child > span {
+  background-image: linear-gradient(to right, #292929, #9a6900, #9a6900);
+}
+
+#landingView > header nav,
+#landingView .text-gray-200,
+#landingView .text-gray-300,
+#landingView .text-gray-400,
+#landingView .text-gray-500 {
+  color: #4b4b48;
+}
+
+#landingView .hover\:text-\[\#F5C527\]:hover {
+  color: #8a5d00;
+}
+
+#landingView section > div:first-child {
+  border: 1px solid rgba(115, 91, 39, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+  color: #51462e;
+}
+
+#landingView section h1 {
+  color: #242424;
+}
+
+#landingView section h1 span {
+  background-image: linear-gradient(to right, #9a6900, #bd8100, #8a5d00);
+}
+
+#landingView section > div:first-child ~ p,
+#landingView section > div:first-child ~ div a {
+  color: #4b4b48;
+}
+
+#landingView section > div:first-child ~ div a:hover {
+  color: #8a5d00;
+}
+
+#landingView #conversionTools .text-yellow-400,
+#landingView #conversionTools .text-yellow-300 {
+  color: #8a5d00;
+}
+
+#landingView #conversionTools .text-white {
+  color: #242424;
+}
+
+#landingView footer {
+  border-color: rgba(68, 64, 52, 0.18);
+  background: rgba(255, 255, 255, 0.88);
+}
+
+#landingView footer .text-white,
+#landingView footer .text-gray-200,
+#landingView footer .text-gray-400 {
+  color: #4b4b48;
+}
+
+#uploadPlaceholder {
+  background-color: transparent;
+}
+
+#uploadPlaceholder > .glass-card {
+  border-color: rgba(92, 83, 61, 0.2);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 16px 40px rgba(64, 54, 30, 0.12);
+}
+
+#uploadPlaceholder h2 {
+  color: #242424;
+}
+
+#uploadPlaceholder p {
+  color: #575752;
+}
+
 .conversion-card {
   display: flex;
   min-height: 12rem;
@@ -219,22 +344,22 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 1.25rem;
-  border: 1px solid rgba(245, 197, 39, 0.2);
+  border: 1px solid rgba(92, 83, 61, 0.2);
   border-radius: 1rem;
-  background: linear-gradient(145deg, rgba(28, 27, 21, 0.96), rgba(15, 15, 12, 0.96));
+  background: rgba(255, 255, 255, 0.78);
   text-align: left;
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 
 button.conversion-card:hover,
 button.conversion-card:focus-visible {
-  border-color: rgba(245, 197, 39, 0.75);
-  box-shadow: 0 12px 32px rgba(245, 197, 39, 0.1);
+  border-color: rgba(138, 93, 0, 0.55);
+  box-shadow: 0 12px 32px rgba(64, 54, 30, 0.12);
   transform: translateY(-2px);
 }
 
 .conversion-card:focus-visible {
-  outline: 2px solid #F5C527;
+  outline: 2px solid #8a5d00;
   outline-offset: 3px;
 }
 
@@ -243,22 +368,22 @@ button.conversion-card:focus-visible {
   min-height: 2.5rem;
   align-items: center;
   border-radius: 0.65rem;
-  background: rgba(245, 197, 39, 0.14);
+  background: rgba(154, 105, 0, 0.1);
   padding: 0.5rem 0.7rem;
-  color: #F5C527;
+  color: #805700;
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.04em;
 }
 
 .conversion-card-title {
-  color: #fff;
+  color: #242424;
   font-size: 1rem;
   font-weight: 700;
 }
 
 .conversion-card-description {
-  color: #a1a1aa;
+  color: #575752;
   font-size: 0.8rem;
   line-height: 1.5;
 }
@@ -266,7 +391,7 @@ button.conversion-card:focus-visible {
 .conversion-card-action,
 .conversion-card-status {
   margin-top: auto;
-  color: #F5C527;
+  color: #805700;
   font-size: 0.75rem;
   font-weight: 700;
 }
@@ -276,7 +401,7 @@ button.conversion-card:focus-visible {
 }
 
 .conversion-card-status {
-  color: #a1a1aa;
+  color: #575752;
 }
 
 #conversionToolForm input[type="file"],
