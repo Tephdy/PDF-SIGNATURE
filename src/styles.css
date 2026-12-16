@@ -215,7 +215,7 @@
 }
 
 .signature-canvas { cursor: crosshair; touch-action: none; }
-#fileInput, #imageUploadInput { display: none; }
+#fileInput, #imageSourceInput, #imageUploadInput { display: none; }
 
 .color-radio { display: none; }
 .color-label {

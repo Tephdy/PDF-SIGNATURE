@@ -83,8 +83,8 @@
         </button>
         <button onclick="enterEditor()" class="conversion-card">
           <span class="conversion-card-icon">EDIT</span>
-          <span class="conversion-card-title">Edit PDF</span>
-          <span class="conversion-card-description">Add text, signatures, shapes, and images; reorder or delete pages.</span>
+          <span class="conversion-card-title">PDF & Image Editor</span>
+          <span class="conversion-card-description">Add text, signatures, shapes, and images to PDFs or standalone images.</span>
           <span class="conversion-card-action">Open editor <span aria-hidden="true">→</span></span>
         </button>
         <div class="conversion-card conversion-card-unavailable" aria-label="PDF to Word conversion unavailable">
@@ -224,12 +224,18 @@
             <div class="w-20 h-20 bg-yellow-950/60 rounded-full flex items-center justify-center mb-6 border border-yellow-800/30 shadow-inner">
               <svg class="w-10 h-10 text-[#F5C527]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
             </div>
-            <h2 class="text-2xl font-bold text-white mb-2">Upload Document</h2>
-            <p class="text-gray-400 text-center mb-6 text-sm">Select a PDF file to start editing text, adding shapes, images, signatures, and re-ordering pages.</p>
-            <button id="selectPdfBtn" class="w-full bg-gradient-to-r from-[#F5C527] to-amber-400 hover:from-yellow-300 hover:to-amber-300 text-[#17130A] font-semibold py-3 px-6 rounded-xl shadow-lg shadow-[#F5C527]/35 transition duration-200">
-              Select PDF File
-            </button>
+            <h2 class="text-2xl font-bold text-white mb-2">What would you like to edit?</h2>
+            <p class="text-gray-400 text-center mb-6 text-sm">Open a PDF to edit pages, or choose an image to add text, signatures, shapes, and more.</p>
+            <div class="grid w-full gap-3">
+              <button id="selectPdfBtn" class="w-full bg-gradient-to-r from-[#F5C527] to-amber-400 hover:from-yellow-300 hover:to-amber-300 text-[#17130A] font-semibold py-3 px-6 rounded-xl shadow-lg shadow-[#F5C527]/35 transition duration-200">
+                Select PDF File
+              </button>
+              <button id="selectImageSourceBtn" class="w-full bg-yellow-950/50 border border-yellow-800/50 hover:bg-yellow-900/60 text-white font-semibold py-3 px-6 rounded-xl transition duration-200">
+                Edit an Image
+              </button>
+            </div>
             <input type="file" id="fileInput" accept=".pdf" />
+            <input type="file" id="imageSourceInput" accept="image/*" />
           </div>
         </div>
 

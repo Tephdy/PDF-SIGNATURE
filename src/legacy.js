@@ -538,6 +538,8 @@
     // ===== PDF & ANNOTATION WORKSPACE LOGIC =====
     const selectPdfBtn = document.getElementById('selectPdfBtn');
     const fileInput = document.getElementById('fileInput');
+    const selectImageSourceBtn = document.getElementById('selectImageSourceBtn');
+    const imageSourceInput = document.getElementById('imageSourceInput');
     const uploadPlaceholder = document.getElementById('uploadPlaceholder');
     const pdfViewer = document.getElementById('pdfViewer');
     const mainWorkspace = document.getElementById('mainWorkspace');
@@ -598,6 +600,7 @@
 
     let originalPdfArrayBuffer = null;
     let pdfDoc = null;
+    let imageDocument = null;
     let activePageContainer = null;
     let lastPdfViewportWidth = 0;
     let pdfDrawingMode = false;
@@ -626,7 +629,7 @@
     }
 
     togglePdfDrawingBtn.addEventListener('click', () => {
-      if (!pdfDoc) return alert('Please load a PDF first.');
+      if (!pdfDoc && !imageDocument) return alert('Please load a PDF or image first.');
       setPdfDrawingMode(!pdfDrawingMode);
     });
 
@@ -645,9 +648,19 @@
         loadPDF(file);
       }
     });
+    selectImageSourceBtn.addEventListener('click', () => imageSourceInput.click());
+    imageSourceInput.addEventListener('change', event => {
+      const file = event.target.files[0];
+      if (file && file.type.startsWith('image/')) {
+        loadImage(file);
+      }
+    });
 
     async function loadPDF(file) {
       try {
+        if (imageDocument) URL.revokeObjectURL(imageDocument.url);
+        imageDocument = null;
+        imageSourceInput.value = '';
         clearEditorHistory();
         annotationHistoryToolbar.classList.remove('is-visible');
         drawingStrokes.clear();
@@ -661,6 +674,7 @@
         appWorkspace.classList.add('has-document');
         closeMobilePanel();
         resetBtn.classList.remove('hidden');
+        saveChangesBtn.querySelector('span').textContent = 'Save Changes & Download';
         lastPdfViewportWidth = mainWorkspace.clientWidth;
 
         pdfViewer.innerHTML = '<div class="text-gray-400 font-medium mt-10">Loading PDF...</div>';
@@ -677,6 +691,47 @@
       } catch (error) {
         console.error(error);
         alert('Error loading PDF.');
+      }
+    }
+
+    async function loadImage(file) {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+
+      try {
+        await image.decode();
+        if (imageDocument) URL.revokeObjectURL(imageDocument.url);
+        imageDocument = { image, url, fileName: file.name };
+        pdfDoc = null;
+        originalPdfArrayBuffer = null;
+        clearEditorHistory();
+        annotationHistoryToolbar.classList.remove('is-visible');
+        drawingStrokes.clear();
+        activePdfStroke = null;
+        setPdfDrawingMode(false);
+        uploadPlaceholder.classList.add('hidden');
+        pdfViewer.classList.remove('hidden');
+        leftSidebar.classList.add('hidden');
+        leftSidebar.classList.remove('flex');
+        rightSidebar.classList.remove('hidden');
+        rightSidebar.classList.add('flex');
+        appWorkspace.classList.add('has-document');
+        closeMobilePanel();
+        resetBtn.classList.remove('hidden');
+        saveChangesBtn.querySelector('span').textContent = 'Download Edited Image';
+        pageCountBadge.textContent = '1';
+        thumbnailContainer.innerHTML = '';
+        await renderImageViewer();
+        resetEditorHistory();
+        annotationHistoryToolbar.classList.add('is-visible');
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        console.error('Unable to load the image:', error);
+        alert('Unable to open this image. Try a PNG, JPEG, or another supported image format.');
+      } finally {
+        imageSourceInput.value = '';
       }
     }
 
@@ -916,6 +971,126 @@
       setTimeout(resizeCanvas, 100);
     }
 
+    async function renderImageViewer(preserveAnnotations = false) {
+      if (!imageDocument) return;
+
+      const currentPage = pdfViewer.querySelector('.pdf-page-container');
+      const preservedAnnotations = preserveAnnotations && currentPage
+        ? [...pdfViewer.querySelectorAll('.annotation-overlay')].map(overlay => {
+          const overlayRect = overlay.getBoundingClientRect();
+          const pageRect = currentPage.getBoundingClientRect();
+          const scale = parseFloat(currentPage.dataset.scale) || 1;
+          return {
+            element: overlay,
+            x: (overlayRect.left - pageRect.left) / scale,
+            y: (overlayRect.top - pageRect.top) / scale,
+            width: overlayRect.width / scale,
+            height: overlayRect.height / scale,
+            textHeight: overlay.style.height,
+          };
+        })
+        : [];
+
+      const { image } = imageDocument;
+      const availableWidth = Math.max(1, mainWorkspace.clientWidth - 32);
+      const scale = Math.min(1.5, availableWidth / image.naturalWidth);
+      const width = Math.round(image.naturalWidth * scale);
+      const height = Math.round(image.naturalHeight * scale);
+      const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+
+      pdfViewer.innerHTML = '';
+      pdfViewer.style.position = 'relative';
+      const pageContainer = document.createElement('div');
+      pageContainer.className = 'pdf-page-container active-page';
+      pageContainer.dataset.pageNum = '1';
+      pageContainer.dataset.scale = String(scale);
+      pageContainer.style.width = `${width}px`;
+      pageContainer.style.height = `${height}px`;
+      pageContainer.appendChild(image);
+      image.style.display = 'block';
+      image.style.width = `${width}px`;
+      image.style.height = `${height}px`;
+      image.draggable = false;
+      pdfViewer.appendChild(pageContainer);
+      activePageContainer = pageContainer;
+      pageContainer.addEventListener('pointerdown', () => {
+        pageContainer.classList.add('active-page');
+        activePageContainer = pageContainer;
+      });
+
+      const drawingLayer = document.createElement('canvas');
+      drawingLayer.className = 'pdf-drawing-layer';
+      drawingLayer.width = Math.floor(width * outputScale);
+      drawingLayer.height = Math.floor(height * outputScale);
+      drawingLayer.style.width = `${width}px`;
+      drawingLayer.style.height = `${height}px`;
+      const drawingContext = drawingLayer.getContext('2d');
+      if (!drawingContext) throw new Error('Your browser could not create an image drawing layer.');
+      drawingContext.setTransform(outputScale, 0, 0, outputScale, 0, 0);
+      (drawingStrokes.get(1) || []).forEach(stroke => {
+        drawStrokeOnLayer(drawingContext, stroke, width, height, scale);
+      });
+      drawingLayer.addEventListener('pointerdown', event => {
+        if (!pdfDrawingMode || event.button !== 0) return;
+        event.preventDefault();
+        const layerRect = drawingLayer.getBoundingClientRect();
+        const stroke = {
+          color: drawColorPicker.value,
+          lineWidth: Number(drawLineWidth.value) / scale,
+          points: [{
+            x: Math.max(0, Math.min(1, (event.clientX - layerRect.left) / layerRect.width)),
+            y: Math.max(0, Math.min(1, (event.clientY - layerRect.top) / layerRect.height)),
+          }],
+        };
+        const strokes = drawingStrokes.get(1) || [];
+        strokes.push(stroke);
+        drawingStrokes.set(1, strokes);
+        activePdfStroke = { canvas: drawingLayer, stroke };
+        drawingLayer.setPointerCapture(event.pointerId);
+        drawStrokeOnLayer(drawingContext, stroke, width, height, scale);
+      });
+      drawingLayer.addEventListener('pointermove', event => {
+        if (!pdfDrawingMode || !activePdfStroke || activePdfStroke.canvas !== drawingLayer) return;
+        event.preventDefault();
+        const layerRect = drawingLayer.getBoundingClientRect();
+        const point = {
+          x: Math.max(0, Math.min(1, (event.clientX - layerRect.left) / layerRect.width)),
+          y: Math.max(0, Math.min(1, (event.clientY - layerRect.top) / layerRect.height)),
+        };
+        const previousPoint = activePdfStroke.stroke.points[activePdfStroke.stroke.points.length - 1];
+        activePdfStroke.stroke.points.push(point);
+        drawingContext.beginPath();
+        drawingContext.moveTo(previousPoint.x * width, previousPoint.y * height);
+        drawingContext.lineTo(point.x * width, point.y * height);
+        drawingContext.strokeStyle = activePdfStroke.stroke.color;
+        drawingContext.lineWidth = activePdfStroke.stroke.lineWidth * scale;
+        drawingContext.lineCap = 'round';
+        drawingContext.lineJoin = 'round';
+        drawingContext.stroke();
+      });
+      const finishImageStroke = () => {
+        if (activePdfStroke && activePdfStroke.canvas === drawingLayer) {
+          activePdfStroke = null;
+          recordEditorHistory();
+        }
+      };
+      drawingLayer.addEventListener('pointerup', finishImageStroke);
+      drawingLayer.addEventListener('pointercancel', finishImageStroke);
+      pageContainer.appendChild(drawingLayer);
+
+      preservedAnnotations.forEach(annotation => {
+        annotation.element.style.left = `${pageContainer.offsetLeft + annotation.x * scale}px`;
+        annotation.element.style.top = `${pageContainer.offsetTop + annotation.y * scale}px`;
+        annotation.element.style.width = `${annotation.width * scale}px`;
+        annotation.element.style.height = annotation.textHeight === 'auto'
+          ? 'auto'
+          : `${annotation.height * scale}px`;
+        pdfViewer.appendChild(annotation.element);
+      });
+      lastPdfViewportWidth = mainWorkspace.clientWidth;
+      setTimeout(resizeCanvas, 100);
+    }
+
     async function deletePage(pageNum) {
       try {
         const { PDFDocument } = PDFLib;
@@ -977,6 +1152,8 @@
       drawingStrokes.clear();
       activePdfStroke = null;
       pdfDoc = null;
+      if (imageDocument) URL.revokeObjectURL(imageDocument.url);
+      imageDocument = null;
       originalPdfArrayBuffer = null;
       pdfViewer.innerHTML = '';
       thumbnailContainer.innerHTML = '';
@@ -988,6 +1165,7 @@
       closeMobilePanel();
       resetBtn.classList.add('hidden');
       fileInput.value = '';
+      imageSourceInput.value = '';
       activePageContainer = null;
     });
 
@@ -1021,14 +1199,15 @@
     window.addEventListener('resize', () => {
       clearTimeout(pdfResizeTimeout);
       const currentWidth = mainWorkspace.clientWidth;
-      if (!pdfDoc || !appWorkspace.classList.contains('has-document') ||
+      if ((!pdfDoc && !imageDocument) || !appWorkspace.classList.contains('has-document') ||
         Math.abs(currentWidth - lastPdfViewportWidth) < 1) return;
 
       lastPdfViewportWidth = currentWidth;
       pdfResizeTimeout = setTimeout(() => {
-        renderPDFViewer(true).catch(error => {
-          console.error('Unable to resize PDF preview:', error);
-          alert('Unable to resize the PDF preview.');
+        const render = imageDocument ? renderImageViewer(true) : renderPDFViewer(true);
+        render.catch(error => {
+          console.error('Unable to resize document preview:', error);
+          alert('Unable to resize the document preview.');
         });
       }, 250);
     });
@@ -1257,14 +1436,14 @@
 
     function resetEditorHistory() {
       clearEditorHistory();
-      if (!pdfDoc) return;
+      if (!pdfDoc && !imageDocument) return;
       editorHistory.push(captureEditorState());
       editorHistoryIndex = 0;
       updateHistoryButtons();
     }
 
     function recordEditorHistory() {
-      if (!pdfDoc || historyRestoreInProgress) return;
+      if ((!pdfDoc && !imageDocument) || historyRestoreInProgress) return;
       if (historyCaptureTimeout !== null) clearTimeout(historyCaptureTimeout);
       historyCaptureTimeout = null;
       editorHistory = editorHistory.slice(0, editorHistoryIndex + 1);
@@ -1313,7 +1492,8 @@
         activePageContainer = pdfViewer.querySelector(
           `.pdf-page-container[data-page-num="${state.activePageNum}"]`
         ) || pdfViewer.querySelector('.pdf-page-container');
-        await renderPDFViewer(true);
+        if (imageDocument) await renderImageViewer(true);
+        else await renderPDFViewer(true);
       } finally {
         historyRestoreInProgress = false;
       }
@@ -1350,7 +1530,7 @@
       });
     });
     document.addEventListener('keydown', event => {
-      if (!pdfDoc || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if ((!pdfDoc && !imageDocument) || !(event.ctrlKey || event.metaKey) || event.altKey) return;
       if (event.target instanceof HTMLElement &&
         (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return;
 
@@ -1372,7 +1552,7 @@
 
     // ===== 1. PLACE SIGNATURE =====
     useSignatureBtn.addEventListener('click', () => {
-      if (!pdfDoc) return alert('Please load a PDF first.');
+      if (!pdfDoc && !imageDocument) return alert('Please load a PDF or image first.');
       const tempCanvas = document.createElement('canvas');
       tempCanvas.width = signatureCanvas.width;
       tempCanvas.height = signatureCanvas.height;
@@ -1405,7 +1585,7 @@
 
     // ===== 2. PLACE TEXT ANNOTATION =====
     addTextBtn.addEventListener('click', () => {
-      if (!pdfDoc) return alert('Please load a PDF first.');
+      if (!pdfDoc && !imageDocument) return alert('Please load a PDF or image first.');
       const textVal = textInputContent.value.trim() || 'Sample Text';
       const fontKey = textFontFamily.value;
       const fontOptions = textFontOptions[fontKey];
@@ -1460,7 +1640,7 @@
 
     // ===== 3. PLACE SHAPE =====
     addShapeBtn.addEventListener('click', () => {
-      if (!pdfDoc) return alert('Please load a PDF first.');
+      if (!pdfDoc && !imageDocument) return alert('Please load a PDF or image first.');
       const borderColor = shapeBorderColor.value;
 
       const overlay = document.createElement('div');
@@ -1545,19 +1725,95 @@
       reader.readAsDataURL(file);
     });
 
+    async function downloadEditedImage() {
+      const { image } = imageDocument;
+      const page = pdfViewer.querySelector('.pdf-page-container');
+      if (!page) throw new Error('The image preview is not available.');
+
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Your browser could not create an image export canvas.');
+      context.drawImage(image, 0, 0);
+
+      const pageRect = page.getBoundingClientRect();
+      const scale = parseFloat(page.dataset.scale) || 1;
+      for (const overlay of pdfViewer.querySelectorAll('.annotation-overlay')) {
+        const rect = overlay.getBoundingClientRect();
+        const x = (rect.left - pageRect.left) / scale;
+        const y = (rect.top - pageRect.top) / scale;
+        const width = rect.width / scale;
+        const height = rect.height / scale;
+
+        if (overlay.dataset.type === 'image') {
+          const overlayImage = overlay.querySelector('img');
+          if (overlayImage && !overlayImage.complete) {
+            await new Promise((resolve, reject) => {
+              overlayImage.addEventListener('load', resolve, { once: true });
+              overlayImage.addEventListener('error', reject, { once: true });
+            });
+          }
+          if (overlayImage) context.drawImage(overlayImage, x, y, width, height);
+        } else if (overlay.dataset.type === 'text') {
+          const input = overlay.querySelector('input');
+          const fontSize = (parseFloat(input.style.fontSize) || 16) / scale;
+          const fontFamily = input.style.fontFamily || 'Arial, sans-serif';
+          context.fillStyle = input.style.color || '#000000';
+          context.font = `${input.style.fontStyle || 'normal'} ${input.style.fontWeight || 'normal'} ${fontSize}px ${fontFamily}`;
+          context.textBaseline = 'middle';
+          context.fillText(input.value, x + 4 / scale, y + height / 2);
+        } else if (overlay.dataset.type === 'shape') {
+          context.strokeStyle = overlay.dataset.shapeColor || '#F5C527';
+          context.lineWidth = (parseFloat(overlay.dataset.shapeStrokeWidth) || 3) / scale;
+          context.lineCap = 'round';
+          context.lineJoin = 'round';
+          getShapeSegments(overlay.dataset.shapeType).forEach(([start, end]) => {
+            context.beginPath();
+            context.moveTo(x + start.x * width, y + start.y * height);
+            context.lineTo(x + end.x * width, y + end.y * height);
+            context.stroke();
+          });
+        }
+      }
+
+      (drawingStrokes.get(1) || []).forEach(stroke => {
+        drawStrokeOnLayer(context, stroke, image.naturalWidth, image.naturalHeight, 1);
+      });
+
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(result => {
+          if (result) resolve(result);
+          else reject(new Error('The edited image could not be exported.'));
+        }, 'image/png');
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${imageDocument.fileName.replace(/\.[^.]+$/, '')}-edited.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     // ===== SAVE & DOWNLOAD =====
     saveChangesBtn.addEventListener('click', async () => {
-      if (!pdfDoc) return alert('Please load a PDF first.');
-      if (!originalPdfArrayBuffer) return alert("Original PDF data missing. Please reload.");
+      if (!pdfDoc && !imageDocument) return alert('Please load a PDF or image first.');
+      if (pdfDoc && !originalPdfArrayBuffer) return alert("Original PDF data missing. Please reload.");
 
       const overlays = pdfViewer.querySelectorAll('.annotation-overlay');
 
       const originalBtnHTML = saveChangesBtn.innerHTML;
       saveChangesBtn.disabled = true;
-      saveChangesBtn.innerHTML = '<div class="spinner"></div><span class="ml-2">Processing PDF...</span>';
+      saveChangesBtn.innerHTML = '<div class="spinner"></div><span class="ml-2">Preparing download...</span>';
       saveChangesBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
       try {
+        if (imageDocument) {
+          await downloadEditedImage();
+          return;
+        }
         const { PDFDocument, StandardFonts, rgb } = PDFLib;
         const pdfDocLib = await PDFDocument.load(originalPdfArrayBuffer);
         const pages = pdfViewer.querySelectorAll('.pdf-page-container');
@@ -1734,8 +1990,8 @@
         URL.revokeObjectURL(url);
 
       } catch (error) {
-        console.error("Error generating PDF:", error);
-        alert("Failed to save PDF. Check console for details.");
+        console.error('Error exporting the edited document:', error);
+        alert('Failed to export the edited document. Check the console for details.');
       } finally {
         saveChangesBtn.disabled = false;
         saveChangesBtn.innerHTML = originalBtnHTML;
